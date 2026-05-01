@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TERMINAL_SESSION_01</title>
+    <style>
+        body { background: #000; color: #fff; font-family: 'Courier New', monospace; margin: 0; padding: 20px; min-height: 100vh; overflow-y: scroll; -webkit-overflow-scrolling: touch; box-sizing: border-box; }
+        #term { white-space: pre-wrap; word-wrap: break-word; font-size: 14px; line-height: 1.5; padding-bottom: 60px; transition: opacity 0.5s; }
+        #in { opacity: 0; position: fixed; top: 0; left: 0; width: 1px; height: 1px; border: none; background: transparent; color: transparent; }
+        #tap-hint { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #444; font-family: 'Courier New', monospace; pointer-events: none; transition: opacity 1s; }
+
+        .glitch-out { animation: glitch 0.05s steps(2,end) infinite; color: #f00; }
+        @keyframes glitch { 0% { transform: translate(5px, 0); } 50% { transform: translate(-5px, 0); } 100% { transform: translate(0); } }
+
+        /* Scanline overlay */
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0,0,0,0.08) 2px,
+                rgba(0,0,0,0.08) 4px
+            );
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        /* Screen flicker */
+        @keyframes screenFlicker {
+            0%   { opacity: 1; }
+            92%  { opacity: 1; }
+            93%  { opacity: 0.6; }
+            94%  { opacity: 1; }
+            96%  { opacity: 0.8; }
+            97%  { opacity: 1; }
+            100% { opacity: 1; }
+        }
+        #term { animation: screenFlicker 8s infinite; }
+
+        /* Horizontal glitch tear */
+        @keyframes tear {
+            0%   { clip-path: inset(30% 0 60% 0); transform: translate(-4px, 0); opacity: 0; }
+            5%   { clip-path: inset(30% 0 60% 0); transform: translate(4px, 0);  opacity: 1; }
+            10%  { clip-path: inset(60% 0 20% 0); transform: translate(-2px, 0); opacity: 1; }
+            15%  { opacity: 0; }
+            100% { opacity: 0; }
+        }
+        #glitch-layer {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            color: #0f0;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            padding: 20px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 100;
+            box-sizing: border-box;
+        }
+        #glitch-layer.active {
+            animation: tear 0.2s steps(1, end);
+        }
+
+        /* RGB split layer */
+        #rgb-layer {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            padding: 20px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 99;
+            mix-blend-mode: screen;
+            box-sizing: border-box;
+        }
+        #rgb-layer.active {
+            animation: rgbSplit 0.15s steps(1, end);
+        }
+        @keyframes rgbSplit {
+            0%   { opacity: 0; }
+            10%  { opacity: 1; color: #f00; transform: translate(3px, 0); }
+            40%  { opacity: 1; color: #0ff; transform: translate(-3px, 0); }
+            80%  { opacity: 1; color: #f0f; transform: translate(1px, -1px); }
+            100% { opacity: 0; transform: translate(0, 0); }
+        }
+
+        /* Crash glitch — full screen flash bars */
+        #crash-bars {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            z-index: 200;
+            opacity: 0;
+        }
+        #crash-bars.active {
+            animation: crashBars 1.8s steps(1, end) forwards;
+        }
+        @keyframes crashBars {
+            0%   { opacity: 0; background: transparent; }
+            5%   { opacity: 1; background: repeating-linear-gradient(0deg, #f00 0px, #f00 4px, transparent 4px, transparent 12px); }
+            10%  { background: repeating-linear-gradient(0deg, #0ff 0px, #0ff 3px, transparent 3px, transparent 9px); transform: translate(6px,0); }
+            15%  { background: repeating-linear-gradient(0deg, #fff 0px, #fff 8px, transparent 8px, transparent 20px); transform: translate(-8px,0); }
+            20%  { background: repeating-linear-gradient(0deg, #f0f 0px, #f0f 2px, transparent 2px, transparent 7px); transform: translate(3px,-2px); }
+            25%  { background: #f00; transform: translate(0,0); }
+            28%  { background: transparent; }
+            35%  { background: repeating-linear-gradient(0deg, #0ff 0px, #0ff 5px, transparent 5px, transparent 15px); transform: translate(-4px,0); }
+            40%  { background: transparent; transform: translate(0,0); }
+            50%  { background: repeating-linear-gradient(0deg, #fff 0px, #fff 2px, transparent 2px, transparent 6px); opacity:0.7; }
+            60%  { background: transparent; opacity: 0; }
+            100% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div id="term"></div>
+    <div id="glitch-layer"></div>
+    <div id="rgb-layer"></div>
+    <div id="crash-bars"></div>
+    <input type="text" id="in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <div id="tap-hint">tap to type</div>
+
+    <script>
+        const T = document.getElementById('term');
+        const IN = document.getElementById('in');
+        const hint = document.getElementById('tap-hint');
+        const glitchLayer = document.getElementById('glitch-layer');
+        const rgbLayer = document.getElementById('rgb-layer');
+        const crashBars = document.getElementById('crash-bars');
+
+        const SCOPE = `--- SIDEQUEST GARAGE SCOPE ---
+A recurring in-person builder session: part workshop, part hangout.
+Think LAN party energy, but for developing AI-powered personal projects, side-hustles, and workflow automations.
+
+Typical loop:
+1. 000-010 - Boot-Up: Snacks, stories, laptops open. What a time to be alive.
+2. 010-025 - Show & Tell: Each human gets 7 minutes. What are you working on? What have you accomplished? What's blocking you? No apologizing, unfinished projects are the default state.
+3. 025-125 - Co-Build Swarm: Pick one project (two max if you must split). Pair up and rubber-duck, prompt-jam, prototype. This is where the magic happens.
+4. 125-145 - Stars, Wishes & Weirdness:
+   - One concrete win,
+   - One targeted improvement by next session,
+   - One unexpected or surprising AI behavior,
+5. 145-200 - MVP - Most Valuable Prompt is crowned. The prompt, instruction, or chain that created the largest jump in capability with the least amount of effort.
+
+Lock-In the next SideQuest,
+Each human leaves with:
+1 micro-commitment,
+Any files, links, hints or creds required to make it happen.
+
+Bring your ideas.
+Bring your questions.
+Bring your creativity.
+
+AI raises the floor, humanity raises the ceiling.`;
+
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        // Glitch characters pool
+        const GLITCH_CHARS = '!@#$%^&*<>/?\\|[]{}~`░▒▓█▄▀■□▪▫';
+        const randomGlitchChar = () => GLITCH_CHARS[Math.floor(Math.random() * GLITCH_CHARS.length)];
+
+        // Sync ghost layers with main terminal text
+        const syncLayers = () => {
+            glitchLayer.textContent = T.textContent;
+            rgbLayer.textContent = T.textContent;
+        };
+
+        // Trigger a visual glitch burst
+        const triggerGlitch = () => {
+            syncLayers();
+            glitchLayer.classList.remove('active');
+            rgbLayer.classList.remove('active');
+            void glitchLayer.offsetWidth; // reflow
+            glitchLayer.classList.add('active');
+            rgbLayer.classList.add('active');
+            setTimeout(() => {
+                glitchLayer.classList.remove('active');
+                rgbLayer.classList.remove('active');
+            }, 300);
+        };
+
+        // Corrupt a random slice of the last line briefly
+        let corruptTimeout = null;
+        const corruptLastLine = async () => {
+            const lines = T.textContent.split('\n');
+            const lastLine = lines[lines.length - 1];
+            if (lastLine.length < 3) return;
+
+            const start = Math.floor(Math.random() * (lastLine.length - 2));
+            const len = Math.floor(Math.random() * 4) + 1;
+            const corrupted = lastLine.split('');
+            const origChars = [];
+            for (let i = start; i < start + len && i < corrupted.length; i++) {
+                origChars.push(corrupted[i]);
+                corrupted[i] = randomGlitchChar();
+            }
+            lines[lines.length - 1] = corrupted.join('');
+            T.textContent = lines.join('\n');
+
+            await sleep(60 + Math.random() * 80);
+
+            // Restore
+            const restoredLines = T.textContent.split('\n');
+            const restoredLine = restoredLines[restoredLines.length - 1].split('');
+            for (let i = start; i < start + origChars.length && i < restoredLine.length; i++) {
+                restoredLine[i] = origChars[i - start];
+            }
+            restoredLines[restoredLines.length - 1] = restoredLine.join('');
+            T.textContent = restoredLines.join('\n');
+        };
+
+        // Write with occasional glitch artifacts
+        const write = async (s, d = 15) => {
+            let charCount = 0;
+            for (let c of s) {
+                T.textContent += c;
+                window.scrollTo(0, document.body.scrollHeight);
+
+                // Random chance to glitch during typing
+                if (Math.random() < 0.012 && c !== '\n') {
+                    await corruptLastLine();
+                }
+                // Random visual layer glitch every ~80 chars
+                if (charCount % 80 === 0 && charCount > 0 && Math.random() < 0.5) {
+                    triggerGlitch();
+                }
+                charCount++;
+                await sleep(d);
+            }
+        };
+
+        // --- AUDIO ENGINE ---
+        let audioCtx = null;
+        let masterGain = null;
+        let audioStarted = false;
+
+        const getAudioCtx = () => {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                masterGain = audioCtx.createGain();
+                masterGain.gain.value = 0.08;
+                masterGain.connect(audioCtx.destination);
+            }
+            return { ctx: audioCtx, master: masterGain };
+        };
+
+        const playHouseBeat = () => {
+            if (audioStarted) return;
+            try {
+                audioStarted = true;
+                const { ctx, master } = getAudioCtx();
+
+                const bpm = 118;
+                const beat = 60 / bpm;
+                const bar = beat * 4;
+
+                const kick = (t) => {
+                    const o = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    o.frequency.setValueAtTime(120, t);
+                    o.frequency.exponentialRampToValueAtTime(28, t + 0.35);
+                    g.gain.setValueAtTime(1.0, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+                    o.connect(g); g.connect(master);
+                    o.start(t); o.stop(t + 0.4);
+                };
+
+                const hihat = (t, vol = 0.06) => {
+                    const buf = ctx.createBuffer(1, ctx.sampleRate * 0.08, ctx.sampleRate);
+                    const data = buf.getChannelData(0);
+                    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+                    const src = ctx.createBufferSource();
+                    const filter = ctx.createBiquadFilter();
+                    const g = ctx.createGain();
+                    filter.type = 'bandpass'; filter.frequency.value = 9000; filter.Q.value = 0.8;
+                    src.buffer = buf;
+                    g.gain.setValueAtTime(vol, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+                    src.connect(filter); filter.connect(g); g.connect(master);
+                    src.start(t);
+                };
+
+                const bassPulse = (f, t) => {
+                    const o1 = ctx.createOscillator();
+                    const o2 = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    const filter = ctx.createBiquadFilter();
+                    o1.type = 'sawtooth'; o1.frequency.value = f;
+                    o2.type = 'sawtooth'; o2.frequency.value = f * 1.015;
+                    filter.type = 'lowpass'; filter.frequency.value = 400; filter.Q.value = 6;
+                    g.gain.setValueAtTime(0.0, t);
+                    g.gain.linearRampToValueAtTime(0.18, t + 0.05);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + bar * 0.9);
+                    o1.connect(filter); o2.connect(filter); filter.connect(g); g.connect(master);
+                    o1.start(t); o2.start(t);
+                    o1.stop(t + bar); o2.stop(t + bar);
+                };
+
+                const drone = (f, t) => {
+                    const o = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    const filter = ctx.createBiquadFilter();
+                    o.type = 'sawtooth'; o.frequency.value = f;
+                    filter.type = 'lowpass'; filter.frequency.value = 900; filter.Q.value = 4;
+                    g.gain.setValueAtTime(0.0, t);
+                    g.gain.linearRampToValueAtTime(0.04, t + beat * 2);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + bar * 2);
+                    o.connect(filter); filter.connect(g); g.connect(master);
+                    o.start(t); o.stop(t + bar * 2);
+                };
+
+                let barCount = 0;
+                const scheduleBar = () => {
+                    const now = ctx.currentTime;
+                    kick(now);
+                    kick(now + beat * 2);
+                    hihat(now + beat * 1.5, 0.05);
+                    const bassNote = (barCount % 8 < 4) ? 55 : 41.2;
+                    bassPulse(bassNote, now);
+                    if (barCount % 2 === 0) {
+                        drone(barCount % 4 === 0 ? 220 : 174.6, now);
+                    }
+                    barCount++;
+                };
+
+                scheduleBar();
+                setInterval(scheduleBar, bar * 1000);
+            } catch(e) {}
+        };
+
+        // Glitchy crash sound: layered noise bursts, pitch drops, digital tearing
+        const playCrashSound = () => {
+            try {
+                const { ctx } = getAudioCtx();
+                const crashMaster = ctx.createGain();
+                crashMaster.gain.value = 0.35;
+                crashMaster.connect(ctx.destination);
+
+                const now = ctx.currentTime;
+
+                // White noise burst — static explosion
+                const makeNoiseBurst = (startT, dur, vol, hiFreq = 4000) => {
+                    const bufSize = ctx.sampleRate * dur;
+                    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+                    const data = buf.getChannelData(0);
+                    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+                    const src = ctx.createBufferSource();
+                    const filter = ctx.createBiquadFilter();
+                    const g = ctx.createGain();
+                    filter.type = 'bandpass';
+                    filter.frequency.value = hiFreq;
+                    filter.Q.value = 0.3;
+                    src.buffer = buf;
+                    g.gain.setValueAtTime(vol, startT);
+                    g.gain.exponentialRampToValueAtTime(0.001, startT + dur);
+                    src.connect(filter); filter.connect(g); g.connect(crashMaster);
+                    src.start(startT); src.stop(startT + dur);
+                };
+
+                // Pitch-drop scream — like a system dying
+                const makePitchDrop = (startT, startFreq, endFreq, dur, vol) => {
+                    const o = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    const dist = ctx.createWaveShaper();
+                    // Hard clip distortion curve
+                    const curve = new Float32Array(256);
+                    for (let i = 0; i < 256; i++) {
+                        const x = (i * 2) / 256 - 1;
+                        curve[i] = Math.max(-0.7, Math.min(0.7, x * 4));
+                    }
+                    dist.curve = curve;
+                    o.type = 'sawtooth';
+                    o.frequency.setValueAtTime(startFreq, startT);
+                    o.frequency.exponentialRampToValueAtTime(endFreq, startT + dur);
+                    g.gain.setValueAtTime(vol, startT);
+                    g.gain.exponentialRampToValueAtTime(0.001, startT + dur);
+                    o.connect(dist); dist.connect(g); g.connect(crashMaster);
+                    o.start(startT); o.stop(startT + dur);
+                };
+
+                // Stutter — rapid on/off noise to simulate digital glitch
+                const makeStutter = (startT, steps, stepDur) => {
+                    for (let i = 0; i < steps; i++) {
+                        const t = startT + i * stepDur;
+                        if (i % 2 === 0) makeNoiseBurst(t, stepDur * 0.9, 0.5, 2000 + Math.random() * 6000);
+                    }
+                };
+
+                // Low frequency thud — impact
+                const makeThud = (t) => {
+                    const o = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    o.frequency.setValueAtTime(80, t);
+                    o.frequency.exponentialRampToValueAtTime(20, t + 0.3);
+                    g.gain.setValueAtTime(0.8, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+                    o.connect(g); g.connect(crashMaster);
+                    o.start(t); o.stop(t + 0.3);
+                };
+
+                // Sequence the crash sound:
+                // 0.0s  — initial static burst
+                makeNoiseBurst(now, 0.12, 0.9, 8000);
+                // 0.05s — pitch scream starts (high to low)
+                makePitchDrop(now + 0.05, 1200, 60, 0.6, 0.6);
+                // 0.08s — stutter glitch
+                makeStutter(now + 0.08, 12, 0.05);
+                // 0.2s  — second noise burst, lower freq
+                makeNoiseBurst(now + 0.2, 0.15, 0.7, 1500);
+                // 0.3s  — low thud impact
+                makeThud(now + 0.3);
+                // 0.35s — another pitch drop (digital death rattle)
+                makePitchDrop(now + 0.35, 400, 25, 0.8, 0.4);
+                // 0.5s  — final stutter
+                makeStutter(now + 0.5, 8, 0.06);
+                // 0.7s  — tail noise fade
+                makeNoiseBurst(now + 0.7, 0.5, 0.3, 3000);
+                // 0.9s  — final thud
+                makeThud(now + 0.9);
+
+                // Fade out master
+                crashMaster.gain.setValueAtTime(0.35, now + 1.0);
+                crashMaster.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
+
+            } catch(e) {}
+        };
+
+        document.addEventListener('click', playHouseBeat, { once: false });
+        document.addEventListener('touchstart', playHouseBeat, { once: false });
+        document.addEventListener('keydown', playHouseBeat, { once: false });
+
+        document.body.addEventListener('click', () => {
+            IN.focus();
+            hint.style.opacity = '0';
+        });
+
+        // Boot-time glitch: random corruption lines inserted between real logs
+        const FAKE_GLITCH_LINES = [
+            "▓▒░ MEMORY FAULT AT 0xFF█▄▀3a...",
+            "ERR: SYN█APTIC OVERFLOW >> retr█ing...",
+            "▄▀█░ INTERRUPT 0x0█ — rec█vering...",
+            "WARN: BU█FER CORR█PT [seg█ent 7]",
+            "▒▒ CLOCK DRIFT DET█CTED — resyncing...",
+            "!! SYS█EM CALL FAIL█D [0x█f92b]",
+        ];
+
+        const writeGlitchLine = async (line) => {
+            // Write corrupted line character by character very fast
+            for (let c of line) {
+                T.textContent += c;
+                await sleep(8);
+            }
+            T.textContent += '\n';
+            triggerGlitch();
+            await sleep(80);
+            // Erase glitch line
+            const lines = T.textContent.split('\n');
+            lines.splice(lines.length - 2, 1); // remove the glitch line
+            T.textContent = lines.join('\n');
+        };
+
+        const bootLogs = [
+            "BIOS v2.4.1 (C) 2026...",
+            "CPU: 6-Core 4.2GHz [OK]",
+            "Mem: 64GB DDR5 [OK]",
+            "Neural Net: Searching for active synapses...",
+            "Synaptic Mapping: [0x41f928a...]",
+            "Neural Net Latency: < 2ms [OPTIMIZED]",
+            "Establishing uplink..."
+        ];
+
+        async function boot() {
+            for (let i = 0; i < bootLogs.length; i++) {
+                // Occasionally flash a fake glitch line before the real one
+                if (Math.random() < 0.45) {
+                    const fakeLine = FAKE_GLITCH_LINES[Math.floor(Math.random() * FAKE_GLITCH_LINES.length)];
+                    await writeGlitchLine(fakeLine);
+                    await sleep(100);
+                }
+                await write(bootLogs[i] + "\n");
+                // Trigger visual glitch after some lines
+                if (Math.random() < 0.5) triggerGlitch();
+                await sleep(500);
+            }
+            await write("\nCongratulations, human. You've been invited to SideQuest Garage.\n\nView scope? [Y/N]: ");
+        }
+
+        let state = 'INIT';
+        IN.oninput = async () => {
+            const v = IN.value.slice(-1).toLowerCase();
+            IN.value = '';
+            if (state === 'INIT' && (v === 'y' || v === 'n')) {
+                T.textContent += v.toUpperCase() + "\n\n";
+                if (v === 'y') {
+                    await write(SCOPE + "\n\nConfirm RSVP? [Y/N]: ");
+                    state = 'RSVP';
+                } else {
+                    await write("Connection persistent.\n> ");
+                }
+            } else if (state === 'RSVP' && (v === 'y' || v === 'n')) {
+                T.textContent += v.toUpperCase() + "\n";
+                if (v === 'y') {
+                    state = 'CRASHING';
+                    await write("Writing RSVP to disk... [COMPLETE]");
+                    await sleep(800);
+
+                    // Trigger crash sequence
+                    playCrashSound();
+                    crashBars.classList.add('active');
+                    T.classList.add('glitch-out');
+
+                    await sleep(2000);
+                    T.style.opacity = '0';
+                    setTimeout(() => {
+                        document.body.innerHTML = '<div style="color:white; text-align:center; margin-top:40vh; font-family:monospace;">We will be seeing you soon.</div>';
+                    }, 500);
+                } else {
+                    await write("RSVP declined. The door will be open when you return.\n> ");
+                }
+            }
+        };
+
+        boot();
+    </script>
+</body>
+</html>
